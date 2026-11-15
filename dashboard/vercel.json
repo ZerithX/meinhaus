@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/((?!viewer\\.html|assets/).*)", "destination": "/index.html" }]
+}

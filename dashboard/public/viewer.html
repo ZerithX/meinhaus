@@ -1,0 +1,69 @@
+<!doctype html>
+<!--
+  3D/AR viewer bersama untuk app mobile.
+  Query params:
+    src    URL .glb (wajib)        ios    URL .usdz (opsional; jika kosong, model-viewer membuat USDZ
+                                          sendiri sehingga skala & warna custom ikut ke Quick Look)
+    sx,sy,sz  faktor skala (ukuran custom / ukuran default model)
+    color  hex material tanpa '#', mis. 8B5A2B
+    ar     1 = tampilkan tombol AR (dibuka di browser, bukan WebView)
+  Model .glb harus dibuat dalam meter dengan ukuran = dimensi default produk.
+-->
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Preview Furnitur</title>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+  <style>
+    :root { --bg: #f5f2ed; --fg: #2b2118; --accent: #8b5a2b; }
+    html, body { margin: 0; height: 100%; background: var(--bg); font-family: system-ui, sans-serif; color: var(--fg); }
+    model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
+    #ar-btn {
+      position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: var(--accent); color: #fff; border: 0; border-radius: 999px;
+      padding: 14px 24px; font-size: 16px; font-weight: 600;
+    }
+    #msg { position: absolute; top: 12px; left: 12px; right: 12px; font-size: 13px; text-align: center; }
+  </style>
+</head>
+<body>
+  <model-viewer id="mv" camera-controls touch-action="pan-y" shadow-intensity="1"
+                camera-orbit="30deg 75deg auto" min-camera-orbit="auto auto auto"
+                ar-modes="webxr quick-look" ar-scale="fixed" environment-image="neutral">
+    <button slot="ar-button" id="ar-btn" hidden>Lihat di ruanganmu (AR)</button>
+  </model-viewer>
+  <div id="msg"></div>
+  <script type="module">
+    const q = new URLSearchParams(location.search);
+    const mv = document.getElementById("mv");
+    const msg = document.getElementById("msg");
+    const num = (k) => { const v = parseFloat(q.get(k) ?? "1"); return Number.isFinite(v) && v > 0 && v < 5 ? v : 1; };
+
+    const src = q.get("src");
+    if (!src || !/^https:\/\//.test(src)) { msg.textContent = "Model tidak ditemukan."; }
+    else {
+      mv.src = src;
+      if (q.get("ios")) mv.setAttribute("ios-src", q.get("ios"));
+      mv.scale = `${num("sx")} ${num("sy")} ${num("sz")}`;
+      if (q.get("ar") === "1") { mv.setAttribute("ar", ""); document.getElementById("ar-btn").hidden = false; }
+    }
+
+    const color = q.get("color");
+    mv.addEventListener("load", () => {
+      if (color && /^[0-9a-fA-F]{6}$/.test(color)) {
+        // Hanya material kayu yang diwarnai (gagang/aksen tetap). Model tanpa material "wood" → semua.
+        const mats = mv.model.materials;
+        const wood = mats.filter((m) => m.name === "wood");
+        for (const m of (wood.length ? wood : mats)) m.pbrMetallicRoughness.setBaseColorFactor(`#${color}`);
+      }
+      // Skala custom mengubah ukuran model → hitung ulang bingkai kamera agar tidak terpotong.
+      mv.updateFraming();
+    });
+    mv.addEventListener("ar-status", (e) => {
+      if (e.detail.status === "failed") msg.textContent = "AR tidak didukung di perangkat/browser ini.";
+    });
+    mv.addEventListener("error", () => { msg.textContent = "Gagal memuat model 3D."; });
+  </script>
+</body>
+</html>
