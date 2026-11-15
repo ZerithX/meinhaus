@@ -1,0 +1,33 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://oanynpqabudxqdebkazk.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_CESIRBMIbrMyFcJ3dI14WA_qEo-ZO3c",
+        "EXPO_PUBLIC_VIEWER_URL": "https://meinhaus-henna.vercel.app/viewer.html"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://oanynpqabudxqdebkazk.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_CESIRBMIbrMyFcJ3dI14WA_qEo-ZO3c",
+        "EXPO_PUBLIC_VIEWER_URL": "https://meinhaus-henna.vercel.app/viewer.html"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
