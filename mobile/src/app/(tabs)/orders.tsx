@@ -3,7 +3,7 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LoginPrompt } from "@/components/LoginPrompt";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
@@ -92,8 +92,7 @@ function OrdersList() {
       {list.map((o) => <OrderCard key={o.id} order={o} />)}
 
       {/* Chat bantuan (IA) */}
-      <Pressable style={styles.help} accessibilityRole="button"
-                 onPress={() => Alert.alert("Bantuan meinhaus", "Chat dengan Tim meinhaus segera hadir. Untuk pertanyaan pesanan, gunakan chat pengrajin di halaman pesanan.")}>
+      <Pressable style={styles.help} accessibilityRole="button" onPress={() => router.push("/help")}>
         <View style={styles.helpIcon}><Text style={{ fontSize: 18 }}>💬</Text></View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.helpTitle}>Butuh bantuan?</Text>

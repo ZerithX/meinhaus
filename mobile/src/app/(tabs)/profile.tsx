@@ -10,6 +10,7 @@ import { showToast } from "@/components/Toast";
 import { Loading } from "@/components/ui";
 import { signOut } from "@/features/auth/api";
 import { useSession } from "@/features/auth/useSession";
+import { useFavorites } from "@/features/favorites/useFavorites";
 import { useMyOrders } from "@/features/orders/api";
 import { presentOrder } from "@/features/orders/presentation";
 import { formatAddress, useDefaultAddress } from "@/features/payment/api";
@@ -30,6 +31,7 @@ function ProfileContent() {
   const profile = useMyProfile();
   const address = useDefaultAddress();
   const orders = useMyOrders();
+  const favorites = useFavorites();
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (profile.isLoading) return <Loading />;
@@ -80,12 +82,13 @@ function ProfileContent() {
 
       <Section title="Aktivitas">
         <MenuRow icon="📦" label="Pesanan saya" onPress={() => router.push("/orders")} />
-        <MenuRow icon="♡" label="Furnitur favorit" hint="Segera hadir"
-                 onPress={() => Alert.alert("Favorit", "Fitur favorit segera hadir.")} />
+        <MenuRow icon="♡" label="Furnitur favorit"
+                 hint={favorites.ids.length > 0 ? `${favorites.ids.length} tersimpan` : "Belum ada yang disimpan"}
+                 onPress={() => router.push("/favorites")} />
       </Section>
 
       <Section title="Info & bantuan">
-        <MenuRow icon="💬" label="Bantuan" onPress={() => Alert.alert("Bantuan meinhaus", "Chat dengan Tim meinhaus segera hadir.")} />
+        <MenuRow icon="💬" label="Bantuan" onPress={() => router.push("/help")} />
         <MenuRow icon="📄" label="Syarat & Ketentuan" onPress={() => router.push({ pathname: "/legal", params: { doc: "terms" } })} />
         <MenuRow icon="🛡️" label="Kebijakan Privasi" onPress={() => router.push({ pathname: "/legal", params: { doc: "privacy" } })} />
       </Section>

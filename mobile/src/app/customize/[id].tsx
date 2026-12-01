@@ -15,7 +15,9 @@ import type { AiDesign, Dimensions } from "@/types/domain";
 // Atur ukuran & material + AR + AI + kirim ke pengrajin.
 // Pengganti sementara alur AR hi-fi (Figma section 642:1891) & Ringkasan Pesanan (642:2482).
 export default function CustomizeScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, w, h, d, materialId: paramMaterialId, rationale } = useLocalSearchParams<{
+    id: string; w?: string; h?: string; d?: string; materialId?: string; rationale?: string;
+  }>();
   const { data: product, isLoading, error } = useProduct(id);
 
   const [dims, setDims] = useState<Dimensions>();
@@ -27,9 +29,22 @@ export default function CustomizeScreen() {
 
   useEffect(() => {
     if (!product || dims) return;
-    setDims({ width_cm: product.default_width_cm, height_cm: product.default_height_cm, depth_cm: product.default_depth_cm });
-    setMaterialId(product.materials?.[0]?.id);
-  }, [product, dims]);
+    const clamp = (val: string | undefined, def: number, lo: number, hi: number) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, Math.round(n))) : def;
+    };
+    const nextDims: Dimensions = {
+      width_cm: clamp(w, product.default_width_cm, product.min_width_cm, product.max_width_cm),
+      height_cm: clamp(h, product.default_height_cm, product.min_height_cm, product.max_height_cm),
+      depth_cm: clamp(d, product.default_depth_cm, product.min_depth_cm, product.max_depth_cm),
+    };
+    const matchedMat = product.materials?.find((m) => m.id === paramMaterialId)?.id ?? product.materials?.[0]?.id;
+    setDims(nextDims);
+    setMaterialId(matchedMat);
+    if (rationale && matchedMat) {
+      setAiBrief({ product_id: product.id, material_id: matchedMat, ...nextDims, rationale });
+    }
+  }, [product, dims, w, h, d, paramMaterialId, rationale]);
 
   const current = dims ?? { width_cm: 0, height_cm: 0, depth_cm: 0 };
   const quote = useQuote(id, materialId, current);
