@@ -1,5 +1,6 @@
 import { AuthError } from "@supabase/supabase-js";
 import { z } from "zod";
+import { queryClient } from "@/lib/queryClient";
 import { supabase } from "@/lib/supabase";
 
 const email = z.string().trim().min(1, "Email wajib diisi.").email("Format email belum benar.");
@@ -75,4 +76,7 @@ export async function requestPasswordReset(emailAddress: string) {
 
 export async function signOut() {
   await supabase.auth.signOut();
+  // Cache React Query menahan data akun sebelumnya (profil, pesanan, role).
+  // Tanpa ini, login dengan akun lain sempat menampilkan data pemilik lama.
+  queryClient.clear();
 }
