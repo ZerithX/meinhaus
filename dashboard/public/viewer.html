@@ -1,69 +1,209 @@
 <!doctype html>
 <!--
-  3D/AR viewer bersama untuk app mobile.
-  Query params:
-    src    URL .glb (wajib)        ios    URL .usdz (opsional; jika kosong, model-viewer membuat USDZ
-                                          sendiri sehingga skala & warna custom ikut ke Quick Look)
-    sx,sy,sz  faktor skala (ukuran custom / ukuran default model)
-    color  hex material tanpa '#', mis. 8B5A2B
-    ar     1 = tampilkan tombol AR (dibuka di browser, bukan WebView)
-  Model .glb harus dibuat dalam meter dengan ukuran = dimensi default produk.
+  Viewer 3D/AR bersama untuk app mobile meinhaus.
+  Figma B2 "Lihat di Ruanganmu (AR)" (642:1891): panduan pindai lantai, label ukuran, cek muat/tidak muat,
+  panel tab Posisi / Ukuran / Material. Panel tampil saat WebXR (Android Chrome) lewat DOM overlay;
+  di iOS (AR Quick Look) hanya furniturnya — panel tetap bisa dipakai sebelum masuk AR.
+
+  Query params (dasar):
+    src            URL .glb (wajib, https). Model dibuat dalam meter = ukuran default produk.
+    ios            URL .usdz (opsional; jika kosong model-viewer membuat USDZ sendiri)
+    sx,sy,sz       faktor skala (lama; diabaikan bila w/h/d + dw/dh/dd diberikan)
+    color          hex material tanpa '#'
+    ar             1 = mode browser (boleh AR)
+  Mode panel (panel=1):
+    name           nama produk
+    w,h,d          ukuran pilihan (cm)            dw,dh,dd     ukuran default model (cm)
+    wmin,wmax,hmin,hmax,dmin,dmax                 rentang ukuran (cm)
+    mats           daftar material "id~nama~hex,id~nama~hex"   mat   id material terpilih
+    gap            lebar ruang tersedia (cm, opsional)
+    ret            URL kembali ke app (deep link); diberi query w,h,d,material,gap,fit
 -->
 <html lang="id">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
-  <title>Preview Furnitur</title>
-  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Lihat di Ruanganmu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
   <style>
-    :root { --bg: #f5f2ed; --fg: #2b2118; --accent: #8b5a2b; }
-    html, body { margin: 0; height: 100%; background: var(--bg); font-family: system-ui, sans-serif; color: var(--fg); }
-    model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
-    #ar-btn {
-      position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
-      background: var(--accent); color: #fff; border: 0; border-radius: 999px;
-      padding: 14px 24px; font-size: 16px; font-weight: 600;
+    :root {
+      --primary: #963417; --bg: #fffdfa; --canvas: #f5f2ed; --surface: #f8efe0; --border: #ead2b0;
+      --ink: #1f1f11; --muted: #4c4a37; --ok: #1d672f; --ok-bg: #f2f9f2; --err: #9c1c3e; --err-bg: #fbe9ec;
     }
-    #msg { position: absolute; top: 12px; left: 12px; right: 12px; font-size: 13px; text-align: center; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--canvas); font-family: Mulish, system-ui, sans-serif; color: var(--ink); }
+    model-viewer { width: 100%; height: 100%; --poster-color: transparent; }
+    button { font: inherit; cursor: pointer; }
+    #msg { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 12px; right: 12px; font-size: 13px; line-height: 1.4; text-align: center; z-index: 7;
+      border-radius: 12px; font-weight: 600; color: var(--err); background: var(--err-bg); box-shadow: 0 2px 10px rgba(41,26,13,.18); pointer-events: none; }
+    #msg:not(:empty) { padding: 10px 14px; }
+
+    /* Label ukuran (hotspot) */
+    .dim {
+      display: none; background: rgba(255,253,250,.94); color: var(--ink); border: 1px solid var(--border);
+      border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(41,26,13,.15); transform: translateY(-4px); pointer-events: none;
+    }
+    .panel-on .dim { display: block; }
+
+    /* Chip status atas */
+    #status { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 50%; transform: translateX(-50%);
+      display: none; gap: 6px; flex-direction: column; align-items: center; z-index: 4; pointer-events: none; }
+    .panel-on #status { display: flex; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+      font-size: 13px; font-weight: 700; background: rgba(255,253,250,.95); box-shadow: 0 1px 6px rgba(41,26,13,.15); }
+    .chip.ok { color: var(--ok); background: var(--ok-bg); }
+    .chip.err { color: var(--err); background: var(--err-bg); }
+
+    /* Panel bawah */
+    #panel { position: absolute; left: 0; right: 0; bottom: 0; display: none; z-index: 6;
+      background: var(--bg); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 20px rgba(41,26,13,.12);
+      padding: 12px 16px calc(env(safe-area-inset-bottom) + 14px); max-height: 58%; overflow-y: auto; }
+    .panel-on #panel { display: block; }
+    .grab { width: 36px; height: 4px; border-radius: 2px; background: #c5ba9e; margin: 0 auto 10px; }
+    .title { font-weight: 700; font-size: 16px; margin: 0 0 10px; }
+    .tabs { display: flex; background: var(--surface); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 12px; }
+    .tabs button { flex: 1; height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; }
+    .tabs button[aria-selected="true"] { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(41,26,13,.12); font-weight: 700; }
+    .sizes { display: flex; gap: 8px; }
+    .size { flex: 1; background: var(--surface); border-radius: 8px; padding: 8px 10px; }
+    .size small { display: block; color: var(--muted); font-size: 11px; }
+    .size b { font-size: 16px; }
+    .step { display: flex; gap: 6px; margin-top: 6px; }
+    .step button { flex: 1; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--ink); font-weight: 700; font-size: 16px; }
+    .note { display: flex; gap: 10px; background: var(--surface); border-radius: 12px; padding: 12px; margin-top: 12px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+    .note i { font-style: normal; flex: none; width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 50%;
+      font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+    label.field { display: block; margin-top: 12px; font-size: 13px; font-weight: 600; }
+    label.field input { display: block; width: 100%; margin-top: 6px; height: 44px; border-radius: 8px; border: 1px solid #7a7561;
+      background: var(--bg); padding: 0 12px; font: inherit; font-size: 16px; }
+    .fit { margin-top: 8px; font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 8px; display: none; }
+    .fit.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+    .fit.err { display: block; background: var(--err-bg); color: var(--err); }
+    .mats { display: flex; flex-wrap: wrap; gap: 8px; }
+    .mat { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border-radius: 999px;
+      border: 1px solid var(--border); background: #fff; font-weight: 600; font-size: 13px; color: var(--ink); }
+    .mat[aria-checked="true"] { border: 2px solid var(--primary); background: #fee8de; color: var(--primary); }
+    .sw { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+    .group { font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 6px; }
+    .pos li { margin-bottom: 6px; font-size: 14px; }
+    .cal { background: var(--surface); border-radius: 12px; padding: 12px; margin-top: 10px; }
+    .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 700; }
+    .cal-head button { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; }
+    .cal-head button:disabled { opacity: .45; cursor: default; }
+    .cal input[type="range"] { width: 100%; margin: 10px 0 4px; accent-color: var(--primary); height: 28px; }
+    .cal small { display: block; font-size: 11px; line-height: 1.4; color: var(--muted); }
+    .btn { display: block; width: 100%; height: 48px; border-radius: 8px; border: 0; margin-top: 12px; font-weight: 700; font-size: 16px; }
+    .btn.primary { background: var(--primary); color: #fff; }
+    .btn.outline { background: transparent; border: 1px solid #7a7561; color: var(--ink); }
+    [hidden] { display: none !important; }
+
+    /* Panel bisa diciutkan (×) → bar mini di bawah, kamera AR tidak terhalang */
+    .phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
+    .phead .title { margin: 0; }
+    .x { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--surface); color: var(--ink);
+      font-size: 20px; line-height: 1; display: grid; place-items: center; }
+    #mini { position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 6;
+      display: none; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 16px;
+      background: rgba(255,253,250,.96); box-shadow: 0 4px 18px rgba(41,26,13,.22); }
+    .panel-on.panel-min #panel { display: none; }
+    .panel-on.panel-min #mini { display: flex; }
+    #mini .sum { flex: 1; min-width: 0; }
+    #mini .sum b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #mini .sum small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+    #mini .sum small.ok { color: var(--ok); } #mini .sum small.err { color: var(--err); }
+    #mini button { flex: none; height: 44px; padding: 0 16px; border-radius: 10px; font-weight: 700; font-size: 14px; }
+    #mini .open { border: 0; background: var(--primary); color: #fff; }
+    #mini .use { border: 1px solid #7a7561; background: transparent; color: var(--ink); }
+    .arhint { margin: 6px 2px 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+    /* Saat AR: panel lebih pendek & tanpa catatan panjang */
+    .ar-on #panel { max-height: 50%; }
+    .ar-on #panel .note.long, .ar-on #arStart { display: none; }
   </style>
 </head>
 <body>
   <model-viewer id="mv" camera-controls touch-action="pan-y" shadow-intensity="1"
                 camera-orbit="30deg 75deg auto" min-camera-orbit="auto auto auto"
-                ar-modes="webxr quick-look" ar-scale="fixed" environment-image="neutral">
-    <button slot="ar-button" id="ar-btn" hidden>Lihat di ruanganmu (AR)</button>
+                ar-modes="webxr quick-look" ar-scale="auto" ar-placement="floor"
+                environment-image="neutral">
+    <!-- tombol AR bawaan disembunyikan; AR dibuka dari tombol utama di panel -->
+    <button slot="ar-button" id="ar-btn" hidden></button>
+
+    <div class="dim" slot="hotspot-panjang" id="dimW"></div>
+    <div class="dim" slot="hotspot-lebar" id="dimD"></div>
+    <div class="dim" slot="hotspot-tinggi" id="dimH"></div>
+
+    <div id="status">
+      <span class="chip" id="fitChip" hidden></span>
+      <span class="chip" id="calChip" hidden></span>
+    </div>
+
+    <section id="panel" aria-label="Panel AR">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="phead">
+        <p class="title" id="pname"></p>
+        <button class="x" id="closePanel" aria-label="Tutup panel atur">×</button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="posisi" aria-selected="false">Posisi</button>
+        <button role="tab" data-tab="ukuran" aria-selected="true">Ukuran</button>
+        <button role="tab" data-tab="material" aria-selected="false">Material</button>
+      </div>
+
+      <div data-pane="posisi" hidden>
+        <ul class="pos">
+          <li>Geser furnitur dengan <b>satu jari</b> untuk memindahkan.</li>
+          <li>Putar atau cubit dengan <b>dua jari</b> untuk arah &amp; tampilan (snap 1:1 di dekat ukuran asli).</li>
+          <li>Ukuran pesanan (cm) tetap terkunci sesuai pilihan Anda.</li>
+        </ul>
+        <div class="cal">
+          <div class="cal-head">
+            <span>Kalibrasi tampilan: <b id="calVal">100%</b></span>
+            <button type="button" id="calReset" disabled>Reset 1:1</button>
+          </div>
+          <input id="cal" type="range" min="50" max="150" step="5" value="100" aria-label="Kalibrasi ukuran tampilan AR dalam persen" />
+          <small>Sesuaikan besar/kecil di kamera jika estimasi AR terasa meleset. Angka cm pesanan di tab Ukuran tetap 1:1.</small>
+        </div>
+      </div>
+
+      <div data-pane="ukuran">
+        <div class="sizes">
+          <div class="size"><small>Panjang</small><b id="vW"></b>
+            <div class="step"><button data-dim="w" data-d="-5" aria-label="Kurangi panjang">−</button><button data-dim="w" data-d="5" aria-label="Tambah panjang">+</button></div></div>
+          <div class="size"><small>Lebar</small><b id="vD"></b>
+            <div class="step"><button data-dim="d" data-d="-5" aria-label="Kurangi lebar">−</button><button data-dim="d" data-d="5" aria-label="Tambah lebar">+</button></div></div>
+          <div class="size"><small>Tinggi</small><b id="vH"></b>
+            <div class="step"><button data-dim="h" data-d="-5" aria-label="Kurangi tinggi">−</button><button data-dim="h" data-d="5" aria-label="Tambah tinggi">+</button></div></div>
+        </div>
+        <label class="field">Lebar ruang yang tersedia (cm)
+          <input id="gap" type="number" inputmode="numeric" min="10" max="2000" placeholder="mis. 80" />
+        </label>
+        <div class="fit" id="fit"></div>
+      </div>
+
+      <div data-pane="material" hidden>
+        <p class="group">Kayu</p>
+        <div class="mats" id="mats" role="radiogroup"></div>
+        <div class="note"><i>i</i><span>Warna kayu di layar bisa berbeda dari aslinya. Pengrajin akan mengonfirmasi bahannya.</span></div>
+      </div>
+
+      <div class="note long"><i>i</i><span>Tampilan ini perkiraan; selisih beberapa sentimeter wajar. Ukuran pasti dikonfirmasi pengrajin sebelum produksi.</span></div>
+      <button class="btn primary" id="arStart">Lihat di ruanganmu (AR)</button>
+      <p class="arhint" id="arHint" hidden>AR Google: deteksi lantai lebih stabil. Geser dengan 1 jari, putar dengan 2 jari. Tekan kembali untuk lanjut mengatur di sini.</p>
+      <button class="btn outline" id="arWebxr" hidden>AR dengan panel atur (beta)</button>
+      <button class="btn outline" id="useBtn" hidden>Pakai ukuran ini</button>
+    </section>
+
+    <div id="mini" role="region" aria-label="Ringkasan ukuran">
+      <div class="sum"><b id="miniDims"></b><small id="miniFit"></small></div>
+      <button class="open" id="openPanel" aria-label="Buka panel atur ukuran dan material">Atur</button>
+      <button class="use" id="miniUse" hidden>Pakai</button>
+    </div>
+    <div id="msg"></div>
   </model-viewer>
-  <div id="msg"></div>
-  <script type="module">
-    const q = new URLSearchParams(location.search);
-    const mv = document.getElementById("mv");
-    const msg = document.getElementById("msg");
-    const num = (k) => { const v = parseFloat(q.get(k) ?? "1"); return Number.isFinite(v) && v > 0 && v < 5 ? v : 1; };
 
-    const src = q.get("src");
-    if (!src || !/^https:\/\//.test(src)) { msg.textContent = "Model tidak ditemukan."; }
-    else {
-      mv.src = src;
-      if (q.get("ios")) mv.setAttribute("ios-src", q.get("ios"));
-      mv.scale = `${num("sx")} ${num("sy")} ${num("sz")}`;
-      if (q.get("ar") === "1") { mv.setAttribute("ar", ""); document.getElementById("ar-btn").hidden = false; }
-    }
-
-    const color = q.get("color");
-    mv.addEventListener("load", () => {
-      if (color && /^[0-9a-fA-F]{6}$/.test(color)) {
-        // Hanya material kayu yang diwarnai (gagang/aksen tetap). Model tanpa material "wood" → semua.
-        const mats = mv.model.materials;
-        const wood = mats.filter((m) => m.name === "wood");
-        for (const m of (wood.length ? wood : mats)) m.pbrMetallicRoughness.setBaseColorFactor(`#${color}`);
-      }
-      // Skala custom mengubah ukuran model → hitung ulang bingkai kamera agar tidak terpotong.
-      mv.updateFraming();
-    });
-    mv.addEventListener("ar-status", (e) => {
-      if (e.detail.status === "failed") msg.textContent = "AR tidak didukung di perangkat/browser ini.";
-    });
-    mv.addEventListener("error", () => { msg.textContent = "Gagal memuat model 3D."; });
-  </script>
+  <script type="module" src="/viewer.js"></script>
 </body>
 </html>

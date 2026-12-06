@@ -15,7 +15,9 @@ import type { AiDesign, Dimensions } from "@/types/domain";
 // Atur ukuran & material + AR + AI + kirim ke pengrajin.
 // Pengganti sementara alur AR hi-fi (Figma section 642:1891) & Ringkasan Pesanan (642:2482).
 export default function CustomizeScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, w, h, d, materialId: paramMaterialId, material: paramMaterial, gap: paramGap, rationale } = useLocalSearchParams<{
+    id: string; w?: string; h?: string; d?: string; materialId?: string; material?: string; gap?: string; rationale?: string;
+  }>();
   const { data: product, isLoading, error } = useProduct(id);
 
   const [dims, setDims] = useState<Dimensions>();
@@ -25,11 +27,26 @@ export default function CustomizeScreen() {
   const [aiBrief, setAiBrief] = useState<AiDesign | null>(null);
   const session = useSession();
 
+  const requestedMat = paramMaterial ?? paramMaterialId;
+
   useEffect(() => {
-    if (!product || dims) return;
-    setDims({ width_cm: product.default_width_cm, height_cm: product.default_height_cm, depth_cm: product.default_depth_cm });
-    setMaterialId(product.materials?.[0]?.id);
-  }, [product, dims]);
+    if (!product) return;
+    const clamp = (val: string | undefined, def: number, lo: number, hi: number) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, Math.round(n))) : def;
+    };
+    const nextDims: Dimensions = {
+      width_cm: clamp(w, product.default_width_cm, product.min_width_cm, product.max_width_cm),
+      height_cm: clamp(h, product.default_height_cm, product.min_height_cm, product.max_height_cm),
+      depth_cm: clamp(d, product.default_depth_cm, product.min_depth_cm, product.max_depth_cm),
+    };
+    const matchedMat = product.materials?.find((m) => m.id === requestedMat)?.id ?? product.materials?.[0]?.id;
+    setDims(nextDims);
+    if (matchedMat) setMaterialId(matchedMat);
+    if (rationale && matchedMat) {
+      setAiBrief({ product_id: product.id, material_id: matchedMat, ...nextDims, rationale });
+    }
+  }, [product, w, h, d, requestedMat, rationale]);
 
   const current = dims ?? { width_cm: 0, height_cm: 0, depth_cm: 0 };
   const quote = useQuote(id, materialId, current);
@@ -40,7 +57,9 @@ export default function CustomizeScreen() {
   if (error || !product) return <Screen><ErrorText>Produk tidak ditemukan.</ErrorText></Screen>;
   if (!dims) return <Loading />;
 
-  const viewer = { product, dims, colorHex: material?.color_hex };
+  const parsedGap = Number(paramGap);
+  const gapCm = Number.isFinite(parsedGap) && parsedGap > 0 ? Math.round(parsedGap) : undefined;
+  const viewer = { product, dims, colorHex: material?.color_hex, materialId, gapCm };
 
   async function askAi() {
     if (!session) return router.push("/sign-in");
@@ -66,6 +85,21 @@ export default function CustomizeScreen() {
     <Screen>
       <ARViewer {...viewer} />
       <Button title="Lihat di ruanganmu (AR)" onPress={() => openInAR(viewer)} />
+      <Button
+        variant="secondary"
+        title="Lihat ukuran tanpa AR"
+        onPress={() => router.push({
+          pathname: "/size-check/[id]",
+          params: {
+            id: product.id,
+            w: String(dims.width_cm),
+            h: String(dims.height_cm),
+            d: String(dims.depth_cm),
+            ...(materialId ? { material: materialId } : {}),
+            ...(gapCm ? { gap: String(gapCm) } : {}),
+          },
+        })}
+      />
 
       <H1>{product.name}</H1>
       <Muted>{product.artisans?.workshop_name} · {product.description}</Muted>

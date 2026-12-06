@@ -4,6 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { categoryIllustration } from "@/features/catalog/images";
+import { useFavorites } from "@/features/favorites/useFavorites";
 import { formatRupiahCompact } from "@/lib/format";
 import { fonts, palette, radius, type } from "@/theme";
 import type { RecommendedProduct } from "./api";
@@ -146,6 +147,7 @@ export function Recommendations({ products, onSeeAll, onOpen }: {
   onSeeAll: () => void;
   onOpen: (id: string) => void;
 }) {
+  const { isFavorite, toggle } = useFavorites();
   return (
     <View style={{ gap: 12 }}>
       <View style={styles.sectionHeader}>
@@ -156,28 +158,35 @@ export function Recommendations({ products, onSeeAll, onOpen }: {
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}
                   contentContainerStyle={[styles.hList, { gap: 12, minHeight: 218 }]} style={styles.bleed}>
-        {(products ?? []).map((p) => (
-          <Pressable key={p.id} style={styles.productCard} onPress={() => onOpen(p.id)}>
-            <View style={styles.productImageBox}>
-              {p.image != null && (
-                <Image source={p.image.source} contentFit="contain"
-                       style={[styles.productImage, p.image.flip && { transform: [{ scaleX: -1 }] }]} />
-              )}
-              {p.image == null && categoryIllustration(p.category) && (
-                <Image source={categoryIllustration(p.category)!.image} contentFit="contain"
-                       style={{ width: categoryIllustration(p.category)!.width, height: categoryIllustration(p.category)!.height }} />
-              )}
-              {/* TODO: simpan ke favorit (fitur wishlist belum ada) */}
-              <View style={styles.favorite} accessibilityLabel="Simpan ke favorit">
-                <Image source={icons.favorit} style={{ width: 16, height: 16 }} />
+        {(products ?? []).map((p) => {
+          const saved = isFavorite(p.id);
+          return (
+            <Pressable key={p.id} style={styles.productCard} onPress={() => onOpen(p.id)}>
+              <View style={styles.productImageBox}>
+                {p.image != null && (
+                  <Image source={p.image.source} contentFit="contain"
+                         style={[styles.productImage, p.image.flip && { transform: [{ scaleX: -1 }] }]} />
+                )}
+                {p.image == null && categoryIllustration(p.category) && (
+                  <Image source={categoryIllustration(p.category)!.image} contentFit="contain"
+                         style={{ width: categoryIllustration(p.category)!.width, height: categoryIllustration(p.category)!.height }} />
+                )}
+                <Pressable
+                  style={[styles.favorite, saved && { backgroundColor: palette.primary }]}
+                  accessibilityLabel={saved ? "Hapus dari favorit" : "Simpan ke favorit"}
+                  accessibilityState={{ selected: saved }}
+                  onPress={(e) => { e.stopPropagation?.(); toggle(p.id); }}
+                >
+                  <Image source={icons.favorit} style={{ width: 16, height: 16 }} tintColor="#FFFFFF" />
+                </Pressable>
               </View>
-            </View>
-            <Text style={styles.productName} numberOfLines={1}>{p.name}</Text>
-            <Text style={styles.productMeta} numberOfLines={1}>
-              {p.materialName ? `${p.materialName} · ` : ""}{formatRupiahCompact(p.base_price)}
-            </Text>
-          </Pressable>
-        ))}
+              <Text style={styles.productName} numberOfLines={1}>{p.name}</Text>
+              <Text style={styles.productMeta} numberOfLines={1}>
+                {p.materialName ? `${p.materialName} · ` : ""}{formatRupiahCompact(p.base_price)}
+              </Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
     </View>
   );

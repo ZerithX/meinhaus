@@ -94,6 +94,25 @@ function useRealtimeList<T>(table: "order_events" | "messages", orderId: string,
 export const useOrderEvents = (orderId: string) =>
   useRealtimeList<OrderEvent>("order_events", orderId, [["order", orderId], ["orders"]]);
 
+/** Ambil signed URL sementara untuk foto progres pesanan (bucket privat `order-photos`). */
+export function useOrderPhotoUrls(paths: string[]) {
+  const key = paths.slice().sort().join("|");
+  return useQuery({
+    queryKey: ["order-photo-urls", key],
+    enabled: paths.length > 0,
+    staleTime: 1000 * 60 * 30,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from("order-photos").createSignedUrls(paths, 3600);
+      if (error) throw error;
+      const map: Record<string, string> = {};
+      for (const item of data ?? []) {
+        if (item.path && item.signedUrl) map[item.path] = item.signedUrl;
+      }
+      return map;
+    },
+  });
+}
+
 export const useMessages = (orderId: string) => useRealtimeList<Message>("messages", orderId);
 
 export function useSendMessage(orderId: string) {

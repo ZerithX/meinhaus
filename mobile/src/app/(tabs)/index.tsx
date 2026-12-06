@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, ScrollView } from "react-native";
+import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { ChooseFurnitureSheet } from "@/features/ar/ChooseFurnitureSheet";
@@ -13,8 +13,6 @@ import {
   CategoryRow, FeatureCards, HomeHeader, KenalinCard, Recommendations, RoomInspiration,
 } from "@/features/home/sections";
 import { palette } from "@/theme";
-
-const comingSoon = (what: string) => Alert.alert(what, "Segera hadir.");
 
 export default function BerandaScreen() {
   const insets = useSafeAreaInsets();
@@ -40,7 +38,7 @@ export default function BerandaScreen() {
       <HomeHeader
         name={name}
         notificationCount={quoted.length}
-        onNotifications={() => (session ? router.push(quoted[0] ? `/quote/${quoted[0].id}` : "/orders") : comingSoon("Notifikasi"))}
+        onNotifications={() => (session ? router.push(quoted[0] ? `/quote/${quoted[0].id}` : "/orders") : router.push("/sign-in"))}
         onSearch={(q) => router.push({ pathname: "/jelajahi", params: q ? { q } : {} })}
       />
       {quoted[0] && <QuoteBanner order={quoted[0]} onPress={() => router.push(`/quote/${quoted[0]!.id}`)} />}
@@ -61,8 +59,8 @@ export default function BerandaScreen() {
         onSeeAll={() => router.push("/jelajahi")}
         onOpen={(id) => router.push(`/product/${id}`)}
       />
-      <KenalinCard onLearn={() => comingSoon("Pelajari material")} />
-      <RoomInspiration onOpen={(room) => comingSoon(`Inspirasi ${room}`)} />
+      <KenalinCard onLearn={() => router.push("/kenalin")} />
+      <RoomInspiration onOpen={(room) => router.push({ pathname: "/inspirasi", params: { room } })} />
       <ChooseFurnitureSheet
         visible={arSheet}
         products={products.data}

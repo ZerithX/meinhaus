@@ -1,21 +1,23 @@
 // Pembeli · Pelacakan Progres Pesanan (Figma B5 · 642:4895 / 642:4926). Dibangun dari metadata Figma.
 // Sebelum DP dibayar, kartu tahapan menampilkan tahapan pesanan (spesifikasi → harga → DP).
+import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppBar, BottomActions, Btn, Card, Row, kitStyles } from "@/components/kit";
 import { ErrorText, Loading, Screen } from "@/components/ui";
 import { ProductMiniThumb } from "@/features/catalog/ProductCard";
-import { useOrder, useOrderEvents, useSetOrderStatus } from "@/features/orders/api";
+import { useOrder, useOrderEvents, useOrderPhotoUrls, useSetOrderStatus } from "@/features/orders/api";
 import { orderNumber } from "@/features/orders/draft";
 import { compareQuote, formatDate } from "@/features/orders/quote";
 import { InfoNote } from "@/features/orders/QuoteSheets";
 import { useOrderCosts } from "@/features/payment/api";
 import { formatRupiahCompact } from "@/lib/format";
-import { fonts, palette } from "@/theme";
-import type { Order, OrderEvent, OrderStatus } from "@/types/domain";
+import { fonts, palette, radius } from "@/theme";
+import { ORDER_STATUS_LABEL, type Order, type OrderEvent, type OrderStatus } from "@/types/domain";
 
 type StepState = "done" | "current" | "todo";
-interface Step { title: string; subtitle?: string; state: StepState }
+interface Step { title: string; subtitle?: string; state: StepState; photos?: OrderEvent[] }
 
 const PRODUCTION: { title: string; status: OrderStatus }[] = [
   { title: "Persiapan Bahan", status: "accepted" },
@@ -42,10 +44,12 @@ function buildSteps(o: Order, events: OrderEvent[]): Step[] {
     const idx = o.status === "completed" ? PRODUCTION.length : PRODUCTION.findIndex((p) => p.status === o.status);
     return PRODUCTION.map((p, i) => {
       const at = i === 0 ? o.dp_paid_at : firstAt(p.status);
+      const photos = events.filter((e) => e.photo_path && e.status === p.status);
       return {
         title: p.title,
         state: i < idx ? "done" : i === idx ? "current" : "todo",
         subtitle: at ? formatDate(at) : i === idx ? "Sedang berjalan" : "Menunggu",
+        photos,
       };
     });
   }
@@ -60,6 +64,11 @@ export default function OrderTrackingScreen() {
   const events = useOrderEvents(id);
   const costs = useOrderCosts(id);
   const setStatus = useSetOrderStatus(id);
+  const [preview, setPreview] = useState<{ url: string; title: string; note?: string | null; date: string } | null>(null);
+
+  const photoEvents = useMemo(() => (events.data ?? []).filter((e) => !!e.photo_path), [events.data]);
+  const photoPaths = useMemo(() => photoEvents.map((e) => e.photo_path!), [photoEvents]);
+  const photoUrls = useOrderPhotoUrls(photoPaths);
 
   if (isLoading) return <Loading />;
   if (!o) return <Screen><ErrorText>Pesanan tidak ditemukan.</ErrorText></Screen>;
@@ -124,12 +133,54 @@ export default function OrderTrackingScreen() {
                   </View>
                   {i < steps.length - 1 && <View style={[styles.line, s.state === "done" && { backgroundColor: "#1D672F" }]} />}
                 </View>
-                <View style={{ flex: 1, gap: 2, paddingBottom: 12 }}>
+                <View style={{ flex: 1, gap: 4, paddingBottom: 14 }}>
                   <Text style={[styles.stepTitle, s.state === "todo" && { color: palette.inkMuted, fontFamily: fonts.regular }]}>{s.title}</Text>
                   {s.subtitle ? <Text style={kitStyles.muted}>{s.subtitle}</Text> : null}
+                  {!!s.photos?.length && (
+                    <View style={styles.photoRow}>
+                      {s.photos.map((ev) => {
+                        const url = ev.photo_path ? photoUrls.data?.[ev.photo_path] : undefined;
+                        if (!url) return null;
+                        return (
+                          <Pressable
+                            key={ev.id}
+                            style={styles.photoThumbWrap}
+                            accessibilityLabel={`Foto progres ${s.title}`}
+                            onPress={() => setPreview({ url, title: s.title, note: ev.note, date: formatDate(ev.created_at) })}
+                          >
+                            <Image source={{ uri: url }} style={styles.photoThumb} contentFit="cover" />
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
               </View>
             ))}
+          </Card>
+        )}
+
+        {/* Galeri foto progres dari pengrajin */}
+        {photoEvents.length > 0 && (
+          <Card>
+            <Text style={styles.cardTitle}>Foto progres & QC ({photoEvents.length})</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {photoEvents.map((ev) => {
+                const url = ev.photo_path ? photoUrls.data?.[ev.photo_path] : undefined;
+                if (!url) return null;
+                return (
+                  <Pressable
+                    key={ev.id}
+                    style={styles.galleryItem}
+                    onPress={() => setPreview({ url, title: ORDER_STATUS_LABEL[ev.status], note: ev.note, date: formatDate(ev.created_at) })}
+                  >
+                    <Image source={{ uri: url }} style={styles.galleryPhoto} contentFit="cover" />
+                    <Text style={styles.galleryLabel} numberOfLines={1}>{ORDER_STATUS_LABEL[ev.status]}</Text>
+                    <Text style={kitStyles.muted} numberOfLines={1}>{formatDate(ev.created_at)}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </Card>
         )}
 
@@ -154,6 +205,24 @@ export default function OrderTrackingScreen() {
                onPress={() => confirmAction("Batalkan pesanan?", "Belum ada biaya yang ditagihkan.", () => setStatus.mutate({ status: "cancelled", note: "Dibatalkan pembeli" }))} />
         )}
       </BottomActions>
+
+      <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
+        <Pressable style={styles.modalBg} onPress={() => setPreview(null)}>
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            {preview && (
+              <>
+                <Image source={{ uri: preview.url }} style={styles.modalImg} contentFit="contain" />
+                <View style={{ gap: 2 }}>
+                  <Text style={styles.modalTitle}>{preview.title}</Text>
+                  <Text style={kitStyles.muted}>{preview.date}</Text>
+                  {preview.note ? <Text style={[kitStyles.body, { marginTop: 4 }]}>{preview.note}</Text> : null}
+                </View>
+                <Btn title="Tutup" variant="outline" onPress={() => setPreview(null)} />
+              </>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -174,4 +243,18 @@ const styles = StyleSheet.create({
   dotText: { fontFamily: fonts.bold, fontSize: 11, color: palette.inkMuted },
   line: { flex: 1, width: 2, backgroundColor: "#E4DCCB", marginVertical: 2 },
   stepTitle: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: palette.ink },
+  photoRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
+  photoThumbWrap: { borderRadius: radius.sm, overflow: "hidden", borderWidth: 1, borderColor: palette.border },
+  photoThumb: { width: 68, height: 68, backgroundColor: palette.surface },
+  galleryItem: { width: 132, gap: 4 },
+  galleryPhoto: { width: 132, height: 96, borderRadius: radius.sm, backgroundColor: palette.surface },
+  galleryLabel: { fontFamily: fonts.semibold, fontSize: 12, color: palette.ink },
+  modalBg: {
+    flex: 1, backgroundColor: "rgba(31, 31, 17, 0.72)", justifyContent: "center", padding: 20,
+  },
+  modalCard: {
+    backgroundColor: palette.bg, borderRadius: radius.lg, padding: 16, gap: 12,
+  },
+  modalImg: { width: "100%", height: 320, borderRadius: radius.md, backgroundColor: palette.surface },
+  modalTitle: { fontFamily: fonts.bold, fontSize: 16, color: palette.ink },
 });

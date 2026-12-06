@@ -9,13 +9,15 @@ interface ViewerInput {
   product: Product;
   dims: Dimensions;
   colorHex?: string | null;
+  materialId?: string;
+  gapCm?: number;
 }
 
 /**
  * Bangun URL viewer.html. Skala = ukuran custom / ukuran default model,
  * sehingga preview dan AR mengikuti dimensi pilihan user.
  */
-export function buildViewerUrl({ product, dims, colorHex }: ViewerInput, ar: boolean) {
+export function buildViewerUrl({ product, dims, colorHex, materialId, gapCm }: ViewerInput, ar: boolean) {
   const src = publicUrl("models", product.model_glb_path);
   if (!src) return null;
   const params = new URLSearchParams({
@@ -25,7 +27,32 @@ export function buildViewerUrl({ product, dims, colorHex }: ViewerInput, ar: boo
     sz: (dims.depth_cm / product.default_depth_cm).toFixed(3),
   });
   if (colorHex) params.set("color", colorHex.replace("#", ""));
-  if (ar) params.set("ar", "1");
+  if (ar) {
+    params.set("ar", "1");
+    params.set("panel", "1");
+    params.set("name", product.name);
+    params.set("w", String(dims.width_cm));
+    params.set("h", String(dims.height_cm));
+    params.set("d", String(dims.depth_cm));
+    params.set("dw", String(product.default_width_cm));
+    params.set("dh", String(product.default_height_cm));
+    params.set("dd", String(product.default_depth_cm));
+    params.set("wmin", String(product.min_width_cm));
+    params.set("wmax", String(product.max_width_cm));
+    params.set("hmin", String(product.min_height_cm));
+    params.set("hmax", String(product.max_height_cm));
+    params.set("dmin", String(product.min_depth_cm));
+    params.set("dmax", String(product.max_depth_cm));
+    if (product.materials?.length) {
+      const mats = product.materials
+        .map((m) => `${m.id}~${encodeURIComponent(m.name)}~${(m.color_hex ?? "").replace("#", "")}`)
+        .join(",");
+      params.set("mats", mats);
+    }
+    if (materialId) params.set("mat", materialId);
+    if (gapCm && gapCm > 0) params.set("gap", String(gapCm));
+    params.set("ret", Linking.createURL(`/customize/${product.id}`));
+  }
   // Sengaja TIDAK mengirim .usdz: tanpa ios-src, model-viewer membuat USDZ dari scene
   // sehingga skala & warna custom ikut ke AR Quick Look di iPhone.
   return `${env.viewerUrl}?${params.toString()}`;

@@ -26,12 +26,13 @@ Legenda: ✅ sesuai desain hi-fi · 🟡 fungsional tapi belum sesuai desain · 
 | Detail Produk | `642:1820` | ✅ galeri (1 foto), harga estimasi, legalitas, ukuran standar, KENALIN | `src/app/product/[id].tsx` |
 | Atur ukuran & material (+AR, AI) → Ringkasan | — (pengganti sementara AR hi-fi) | 🟡 | `src/app/customize/[id].tsx` |
 | AR (pindai, cek muat, material, tanpa AR) | section `642:1891` | 🟡 AR via `viewer.html` di browser, dari layar Atur ukuran | `src/features/ar/ARViewer.tsx`, `dashboard/public/viewer.html` |
-| Desainin (foto + AI) | — | ⬜ placeholder | `src/app/(tabs)/desainin.tsx` |
+| Desainin (foto + AI) | — | ✅ unggah/ambil foto ruangan, pilih ruangan & ukuran ruang, terhubung ke Edge Function `desainin` (Gemini AI + fallback aturan), lanjut ke AR/Checkout | `src/app/(tabs)/desainin.tsx`, `src/features/desainin/api.ts` |
 | Ringkasan Pesanan · Login konteks pesanan · Spesifikasi terkirim (+ toast akun dibuat) | section `642:2481` | ✅ dibangun dari **metadata** Figma (kuota MCP habis) — label tombol bawah & warna kartu perlu dicek ulang | `src/app/checkout.tsx`, `src/app/order/sent.tsx`, `src/features/orders/draft.ts` |
 | Tinjau Usulan Harga & Tenggat (+ banner Beranda, sheet Setujui, sheet Tolak + state Lainnya tanpa catatan) | section `642:4344` | ✅ dibangun dari **metadata** Figma — salin teks diusulkan, perlu dicek ulang | `src/app/quote/[id].tsx`, `src/features/orders/QuoteSheets.tsx`, `quote.ts`, `src/features/home/OrderHighlights.tsx` |
 | Konfirmasi Pesanan & Alamat · Pembayaran DP · Pesanan Berhasil · Pelacakan Progres | section `642:4779` | ✅ pembayaran **simulasi**; dibangun dari **metadata** Figma | `src/app/payment/[id]/{index,dp,success}.tsx`, `src/app/address.tsx`, `src/app/order/[id].tsx` (pelacakan), `src/app/order/chat/[id].tsx`, `src/features/payment/api.ts`, `src/components/kit.tsx` |
-| Pesanan (tab) | — (tidak ada frame Figma; ikut design system & IA) | ✅ filter status + jumlah, kartu (foto, status berwarna, progres, tombol aksi), kosong, tarik-untuk-muat-ulang, kartu bantuan | `src/app/(tabs)/orders.tsx`, `src/features/orders/presentation.ts` |
-| Profil (tab) + Ubah profil, Ubah sandi, Syarat & Kebijakan Privasi, Hapus akun | — (tidak ada frame Figma; ikut design system & IA) | ✅ | `src/app/(tabs)/profile.tsx`, `profile-edit.tsx`, `change-password.tsx`, `legal.tsx`, `src/features/profile/api.ts` |
+| Pesanan (tab) | — (tidak ada frame Figma; ikut design system & IA) | ✅ filter status + jumlah, kartu (foto, status berwarna, progres, tombol aksi), kosong, tarik-untuk-muat-ulang, kartu bantuan → `/help` | `src/app/(tabs)/orders.tsx`, `src/features/orders/presentation.ts`, `src/app/help.tsx` |
+| Profil (tab) + Ubah profil, Ubah sandi, Syarat & Kebijakan Privasi, Hapus akun | — (tidak ada frame Figma; ikut design system & IA) | ✅ + Favorit (`/favorites`) & Bantuan (`/help`) | `src/app/(tabs)/profile.tsx`, `profile-edit.tsx`, `change-password.tsx`, `legal.tsx`, `favorites.tsx`, `help.tsx`, `src/features/profile/api.ts`, `src/features/favorites/useFavorites.ts` |
+| KENALIN (edukasi material) & Inspirasi Ruangan | — (tidak ada frame Figma; ikut design system) | ✅ panduan material dari DB (`materials`), perbandingan kayu solid/olahan, info SVLK, kurasi inspirasi per ruangan | `src/app/kenalin.tsx`, `src/app/inspirasi.tsx` |
 
 ### Mitra pengrajin
 | Layar | Figma node | Status | File kode |
@@ -122,6 +123,14 @@ mobile/
 ---
 
 ## 4. Changelog
+
+### 2026-12-01 · Sesi 15 — Foto Progres Pelacakan, UI Desainin (Gemini AI), KENALIN, Inspirasi, Favorit & Bantuan (di atas `feat/ar-tuning`)
+- **Foto progres & QC di pelacakan pembeli**: `useOrderPhotoUrls()` (`src/features/orders/api.ts`, signed URL bucket privat `order-photos`) + thumbnail inline per tahap, galeri foto progres, dan modal preview layar penuh di `src/app/order/[id].tsx`.
+- **UI Tab Desainin**: `src/app/(tabs)/desainin.tsx` terhubung ke `src/features/desainin/api.ts` (`pickRoomPhoto`, `useDesainin` → Edge Function `desainin` Gemini AI + fallback aturan) — unggah/ambil foto ruangan, pilih ruangan, isi ukuran ruang (m) & kebutuhan → daftar rekomendasi produk yang bisa langsung diteruskan ke `/customize/[id]` atau `/checkout`.
+- **KENALIN & Inspirasi Ruangan**: `src/app/kenalin.tsx` (`useMaterials()` dari tabel `materials`, perbandingan kayu solid vs olahan, info SVLK, tips perawatan) dan `src/app/inspirasi.tsx` (kurasi produk & tips per ruangan), terhubung dari Beranda & Detail Produk.
+- **Favorit / Wishlist**: `src/features/favorites/useFavorites.ts` (persisten lokal via SecureStore/localStorage + sinkron React Query) + `src/app/favorites.tsx`, terhubung di `ProductCard`, Beranda (`Recommendations`), Detail Produk, dan Profil.
+- **Pusat Bantuan**: `src/app/help.tsx` (FAQ interaktif + kontak Tim meinhaus), menggantikan alert "segera hadir" di tab Pesanan & Profil.
+- **Paket baru**: `expo-image-picker`, `expo-image-manipulator` (via `npx expo install`).
 
 ### 2026-11-16 · Sesi 14 — Persiapan build APK (EAS) & saran commit
 - User: AR di HP **berhasil**. User akan commit git sendiri (saran pesan commit diberikan di chat).
@@ -223,12 +232,10 @@ mobile/
 
 ## 5. Langkah berikutnya (prioritas)
 
-1. **Commit git** (user mengeksekusi sendiri) + push ke GitHub privat; **build APK** via EAS (`preview`) setelah user login Expo.
-2. **Uji AR di HP** (viewer sudah online) → lalu **alur AR hi-fi** (`642:1891`): panduan pindai lantai, cek muat, tab Posisi/Ukuran/Material.
-3. **Pelunasan** (bayar sisa + ongkir saat produksi selesai) dan konfirmasi barang diterima; foto progres dari pengrajin tampil di pelacakan (bucket privat → signed URL).
-4. **Mode Mitra** (C1 `642:4957`) di app mobile atau samakan dashboard web dengan desain mitra.
-5. Google OAuth, halaman buat sandi baru, edukasi material, favorit, galeri multi-foto.
-6. Saat kuota Figma pulih: cocokkan ulang teks/warna/ikon layar B3–B5 & tab Pesanan/Profil dengan Figma.
+1. **Pelunasan** (bayar sisa 50% + ongkir saat produksi selesai, migration SQL baru + layar bayar pelunasan + update dashboard).
+2. **Mode Mitra** (C1 `642:4957` — 7 frame di Figma) di app mobile atau lengkapi dashboard web mitra (kelola katalog, SVLK, ringkasan dana).
+3. **Build APK terbaru** via EAS (`preview`) setelah merge `feat/ar-tuning` & `feat/pembeli-lengkap`.
+4. Google OAuth, halaman buat sandi baru, galeri multi-foto, dan pencocokan ulang visual B3–B5 dengan Figma bila diperlukan.
 
 ## 6. Cara cek sebelum menyatakan selesai
 ```bash

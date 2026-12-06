@@ -2,12 +2,13 @@
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ErrorText, Loading, Screen } from "@/components/ui";
 import { useProduct } from "@/features/catalog/api";
 import { ProductThumb } from "@/features/catalog/ProductCard";
 import { useQuote } from "@/features/customize/useQuote";
+import { useFavorites } from "@/features/favorites/useFavorites";
 import { startDraft } from "@/features/orders/draft";
 import { formatRupiahCompact } from "@/lib/format";
 import { fonts, palette, radius } from "@/theme";
@@ -24,6 +25,7 @@ export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { data: product, isLoading, error } = useProduct(id);
+  const { isFavorite, toggle } = useFavorites();
   const material = product?.materials?.[0];
   const standard = {
     width_cm: product?.default_width_cm ?? 0,
@@ -36,10 +38,10 @@ export default function ProductDetailScreen() {
   if (isLoading) return <Loading />;
   if (error || !product) return <Screen><ErrorText>Produk tidak ditemukan.</ErrorText></Screen>;
 
+  const saved = isFavorite(product.id);
   const subtitle = [material?.name, ...(product.highlights ?? []),
     product.artisans?.workshop_name && `oleh ${product.artisans.workshop_name}`].filter(Boolean).join(" · ");
   const openCustomize = () => router.push(`/customize/${product.id}`);
-  const comingSoon = (t: string) => Alert.alert(t, "Segera hadir.");
   const orderStandard = () => {
     if (!material) return;
     startDraft({ productId: product.id, materialId: material.id, ...standard });
@@ -81,7 +83,12 @@ export default function ProductDetailScreen() {
             <Text style={styles.sizeNote}>Bisa diubah sesuai ruanganmu. Ukuran final dikonfirmasi pengrajin.</Text>
           </View>
 
-          {material && <KenalinMaterial material={material} onLearn={() => comingSoon("Pelajari material")} />}
+          {material && (
+            <KenalinMaterial
+              material={material}
+              onLearn={() => router.push({ pathname: "/kenalin", params: { material: material.id } })}
+            />
+          )}
 
           <Pressable style={styles.arCta} onPress={openCustomize} accessibilityRole="button">
             <View style={styles.arIcon}><Image source={icons.ar} style={{ width: 20, height: 20 }} /></View>
@@ -98,9 +105,13 @@ export default function ProductDetailScreen() {
                  accessibilityLabel="Kembali">
         <Image source={icons.kembali} style={{ width: 24, height: 24 }} />
       </Pressable>
-      <Pressable style={[styles.floatBtn, { top: insets.top + 6, right: 16 }]} onPress={() => comingSoon("Simpan")}
-                 accessibilityLabel="Simpan ke favorit">
-        <Image source={icons.simpan} style={{ width: 20, height: 20 }} />
+      <Pressable
+        style={[styles.floatBtn, { top: insets.top + 6, right: 16 }, saved && { backgroundColor: palette.primary }]}
+        onPress={() => toggle(product.id)}
+        accessibilityLabel={saved ? "Hapus dari favorit" : "Simpan ke favorit"}
+        accessibilityState={{ selected: saved }}
+      >
+        <Image source={icons.simpan} style={{ width: 20, height: 20 }} tintColor={saved ? "#FFFFFF" : palette.ink} />
       </Pressable>
 
       {/* Aksi bawah */}

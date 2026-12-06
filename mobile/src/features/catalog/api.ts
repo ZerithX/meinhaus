@@ -52,3 +52,18 @@ export function useProduct(id: string) {
     },
   });
 }
+
+export function useMaterials() {
+  return useQuery({
+    queryKey: ["materials"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("materials")
+        .select(MATERIAL_FIELDS)
+        .eq("is_active", true)
+        .order("price_per_m2", { ascending: false });
+      if (error) throw error;
+      return (data as Material[]).map((m) => ({ ...m, price_per_m2: Number(m.price_per_m2) }));
+    },
+  });
+}

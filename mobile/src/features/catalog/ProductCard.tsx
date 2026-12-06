@@ -1,6 +1,7 @@
 // Kartu produk grid 2 kolom (Figma: Jelajahi · Katalog, "Kartu · Meja Samping Nara").
 import { Image } from "expo-image";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useFavorites } from "@/features/favorites/useFavorites";
 import { formatRupiahCompact } from "@/lib/format";
 import { fonts, palette, radius } from "@/theme";
 import type { Product } from "@/types/domain";
@@ -29,6 +30,8 @@ export function ProductThumb({ product, height, variant = "card" }: {
 }
 
 export function ProductCard({ product, onPress }: { product: Product; onPress: () => void }) {
+  const { isFavorite, toggle } = useFavorites();
+  const saved = isFavorite(product.id);
   const material = product.materials?.[0]?.name;
   const maker = product.artisans?.workshop_name;
   return (
@@ -36,12 +39,12 @@ export function ProductCard({ product, onPress }: { product: Product; onPress: (
       <View>
         <ProductThumb product={product} height={150} />
         <Pressable
-          style={styles.save}
-          accessibilityLabel="Simpan ke favorit"
-          // TODO: wishlist
-          onPress={() => Alert.alert("Simpan", "Fitur favorit segera hadir.")}
+          style={[styles.save, saved && { backgroundColor: palette.primary }]}
+          accessibilityLabel={saved ? "Hapus dari favorit" : "Simpan ke favorit"}
+          accessibilityState={{ selected: saved }}
+          onPress={(e) => { e.stopPropagation?.(); toggle(product.id); }}
         >
-          <Image source={favorit} style={{ width: 16, height: 16 }} />
+          <Image source={favorit} style={{ width: 16, height: 16 }} tintColor="#FFFFFF" />
         </Pressable>
       </View>
       <Text style={styles.name} numberOfLines={1}>{product.name}</Text>

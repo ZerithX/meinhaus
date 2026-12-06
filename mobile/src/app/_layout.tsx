@@ -65,6 +65,7 @@ function AppNavigator() {
         <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
         <Stack.Screen name="product/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="customize/[id]" options={{ title: "Atur ukuran & material" }} />
+        <Stack.Screen name="size-check/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="order/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="order/chat/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="payment/[id]/index" options={{ headerShown: false }} />
@@ -74,6 +75,10 @@ function AppNavigator() {
         <Stack.Screen name="profile-edit" options={{ headerShown: false }} />
         <Stack.Screen name="change-password" options={{ headerShown: false }} />
         <Stack.Screen name="legal" options={{ headerShown: false }} />
+        <Stack.Screen name="kenalin" options={{ headerShown: false }} />
+        <Stack.Screen name="inspirasi" options={{ headerShown: false }} />
+        <Stack.Screen name="favorites" options={{ headerShown: false }} />
+        <Stack.Screen name="help" options={{ headerShown: false }} />
         <Stack.Screen name="checkout" options={{ headerShown: false }} />
         <Stack.Screen name="quote/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="order/sent" options={{ headerShown: false, gestureEnabled: false }} />
