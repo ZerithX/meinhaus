@@ -1,7 +1,6 @@
 // Mode Mitra · Ajukan Perubahan Harga (Figma C1 `642:5059`): harga baru + alasan + tenggat.
-import { useLocalSearchParams } from "expo-router";
-import { router } from "expo-router";
-import { useState } from "react";
+import { useLocalSearchParams, router } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { AppBar, BottomActions, Btn, Card, Row } from "@/components/kit";
 import { artisanErrorText, useArtisanOrder, useSetFinalPrice } from "@/features/mitra/api";
@@ -19,9 +18,16 @@ function parseRupiah(raw: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-/** yyyy-mm-dd (UTC) untuk nilai input date. */
-function isoDate(d: Date) {
-  return d.toISOString().slice(0, 10);
+/** yyyy-mm-dd (WIB / UTC+7) untuk nilai input date. */
+function wibDatePlusDays(days: number) {
+  const wib = new Date(Date.now() + days * 86_400_000 + 7 * 3_600_000);
+  return wib.toISOString().slice(0, 10);
+}
+
+function isValidIsoDate(s: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 }
 
 export default function AjukanHarga() {
@@ -33,11 +39,15 @@ export default function AjukanHarga() {
   const [priceText, setPriceText] = useState(order ? String(Math.round(firstPrice)) : "");
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [due, setDue] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 7);
-    return isoDate(d);
-  });
+  const [due, setDue] = useState(() => wibDatePlusDays(7));
+  const priceInitialized = useRef(false);
+
+  useEffect(() => {
+    if (!order || priceInitialized.current) return;
+    priceInitialized.current = true;
+    const initial = Number(order.final_price ?? order.estimated_price ?? 0);
+    if (initial > 0) setPriceText(String(Math.round(initial)));
+  }, [order]);
 
   if (isLoading) return <Screen><AppBar title="Ajukan Perubahan Harga" /><Text style={styles.muted}>Memuat…</Text></Screen>;
   if (!order) return <Screen><AppBar title="Ajukan Perubahan Harga" /><Text style={styles.err}>Pesanan tidak ditemukan.</Text></Screen>;
@@ -48,11 +58,15 @@ export default function AjukanHarga() {
   function submit() {
     if (price == null) return Alert.alert("Harga belum valid", "Isi harga baru dengan angka.");
     if (!reason && !note.trim()) return Alert.alert("Alasan belum diisi", "Pilih alasan atau tulis catatan untuk pembeli.");
+    const trimmedDue = due.trim();
+    if (!isValidIsoDate(trimmedDue)) {
+      return Alert.alert("Tanggal belum valid", "Gunakan format yyyy-mm-dd yang benar (mis. 2026-12-15).");
+    }
     const noteText = [reason, note.trim()].filter(Boolean).join(" · ").slice(0, 1000);
     setPrice.mutate(
-      { price, note: noteText, dueDate: due },
+      { price, note: noteText, dueDate: trimmedDue },
       {
-        onSuccess: () => router.replace(`/mitra/order/${id}`),
+        onSuccess: () => (router.canGoBack() ? router.back() : router.replace(`/mitra/order/${id}`)),
         onError: (e) => Alert.alert("Gagal", artisanErrorText(e instanceof Error ? e.message : "")),
       },
     );

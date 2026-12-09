@@ -86,7 +86,7 @@ export default function MitraBeranda() {
         </View>
         <View style={styles.statCard}>
           <Text style={styles.statValue}>{data?.awaitingDpCount ?? 0}</Text>
-          <Text style={styles.statLabel}>Menunggu Pelunasan</Text>
+          <Text style={styles.statLabel}>Menunggu DP</Text>
           <Text style={styles.statTotal}>Total {formatRupiahCompact(data?.awaitingDpTotal ?? 0)}</Text>
         </View>
       </View>

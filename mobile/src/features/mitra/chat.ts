@@ -63,19 +63,20 @@ export function useMitraChatThreads(enabled = true) {
 /** Ambil pesan satu order + dengarkan INSERT baru via Realtime. */
 export function useOrderMessages(orderId: string) {
   const qc = useQueryClient();
-  const key = ["order-messages", orderId];
 
   useEffect(() => {
+    if (!orderId) return;
     const channel = supabase
       .channel(`mitra-messages:${orderId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `order_id=eq.${orderId}` },
-        () => qc.invalidateQueries({ queryKey: key }))
+        () => qc.invalidateQueries({ queryKey: ["order-messages", orderId] }))
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [orderId, qc, key]);
+  }, [orderId, qc]);
 
   return useQuery({
-    queryKey: key,
+    queryKey: ["order-messages", orderId],
+    enabled: !!orderId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("messages").select("*").eq("order_id", orderId).order("created_at");

@@ -10,6 +10,7 @@ import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ToastHost } from "@/components/Toast";
 import { useSession } from "@/features/auth/useSession";
+import { useMyRole } from "@/features/mitra/useArtisanProfile";
 import { AnimatedSplash } from "@/features/onboarding/AnimatedSplash";
 import { hasSeenOnboarding } from "@/features/onboarding/storage";
 import { queryClient } from "@/lib/queryClient";
@@ -19,10 +20,11 @@ import { fonts, palette } from "@/theme";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /** Route yang wajib login. Selain ini bisa dibuka sebagai tamu (sesuai flow: login diminta saat memesan). */
-const PROTECTED = new Set(["order"]);
+const PROTECTED = new Set(["order", "mitra"]);
 
 function AppNavigator() {
   const session = useSession();
+  const { data: role, isLoading: roleLoading } = useMyRole(!!session);
   const segments = useSegments();
   const router = useRouter();
   const [onboardingChecked, setOnboardingChecked] = useState(false);
@@ -44,8 +46,19 @@ function AppNavigator() {
     if (!session && PROTECTED.has(segments[0] ?? "")) router.replace("/sign-in");
   }, [session, segments, router]);
 
+  useEffect(() => {
+    if (!session || roleLoading || !role) return;
+    const inMitra = segments[0] === "mitra";
+    const inAuth = segments[0] === "(auth)" || segments[0] === "welcome";
+    if (role === "artisan" && !inMitra && !inAuth) {
+      router.replace("/mitra");
+    } else if (role !== "artisan" && inMitra) {
+      router.replace("/");
+    }
+  }, [session, role, roleLoading, segments, router]);
+
   const finishSplash = useCallback(() => setSplashDone(true), []);
-  const ready = session !== undefined && onboardingChecked;
+  const ready = session !== undefined && onboardingChecked && (!session || !roleLoading);
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>

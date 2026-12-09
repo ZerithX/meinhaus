@@ -40,9 +40,9 @@ export default function UpdateProgres() {
    * transisi yang tidak valid (mis. `finishing` dari `accepted`).
    */
   function nextStepFor(status: OrderStatus): { status: OrderStatus; label: string } | null {
-    if (status === "accepted" || status === "in_production") return STEPS[0];
-    if (status === "finishing") return STEPS[1];
-    if (status === "shipped") return STEPS[2];
+    if (status === "accepted") return STEPS[0];
+    if (status === "in_production") return STEPS[1];
+    if (status === "finishing") return STEPS[2];
     return null;
   }
   const next = nextStepFor(order.status);
@@ -51,7 +51,7 @@ export default function UpdateProgres() {
     setStatus.mutate(
       { status: target, note: note.trim() || label },
       {
-        onSuccess: () => router.replace(`/mitra/order/${id}`),
+        onSuccess: () => (router.canGoBack() ? router.back() : router.replace(`/mitra/order/${id}`)),
         onError: (e) => Alert.alert("Gagal", artisanErrorText(e instanceof Error ? e.message : "")),
       },
     );

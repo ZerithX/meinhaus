@@ -98,6 +98,7 @@ export function useSetFinalPrice(orderId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["artisan-order", orderId] });
+      qc.invalidateQueries({ queryKey: ["artisan-order-events", orderId] });
       qc.invalidateQueries({ queryKey: ["artisan-orders"] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
     },
@@ -114,6 +115,7 @@ export function useAcceptOrder(orderId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["artisan-order", orderId] });
+      qc.invalidateQueries({ queryKey: ["artisan-order-events", orderId] });
       qc.invalidateQueries({ queryKey: ["artisan-orders"] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
@@ -136,6 +138,7 @@ export function useArtisanSetStatus(orderId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["artisan-order", orderId] });
+      qc.invalidateQueries({ queryKey: ["artisan-order-events", orderId] });
       qc.invalidateQueries({ queryKey: ["artisan-orders"] });
       qc.invalidateQueries({ queryKey: ["order", orderId] });
       qc.invalidateQueries({ queryKey: ["orders"] });
