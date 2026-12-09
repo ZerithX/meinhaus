@@ -37,7 +37,7 @@ Legenda: ✅ sesuai desain hi-fi · 🟡 fungsional tapi belum sesuai desain · 
 ### Mitra pengrajin
 | Layar | Figma node | Status | File kode |
 |---|---|---|---|
-| Mitra · Beranda / Detail / Ajukan harga / Update progres | section `642:4957` | 🟡 versi **web** (Lite UI), belum ikut desain mobile; kini ajukan **harga + tenggat + alasan**, lihat alasan penolakan | `dashboard/src/pages/*` |
+| Mitra · Beranda / Detail / Ajukan harga / Update progres | section `642:4957` | 🟡 **Fase 1 app mobile** (`src/app/mitra/`): Beranda, daftar, detail, ajukan harga, update progres + tab 3 menu; Chat & Akun kerangka. Versi web (`dashboard/src/pages/*`) tetap ada | `mobile/src/app/mitra/*`, `mobile/src/features/mitra/*` |
 
 ### Backend (`supabase/`)
 | Bagian | Status | File |
@@ -123,6 +123,24 @@ mobile/
 ---
 
 ## 4. Changelog
+
+### 2026-12-06 · Sesi 16 — Mode Mitra di app mobile (Fase 1, Figma C1)
+- **Sebab masalah**: akun `artisan` yang login lewat form biasa langsung masuk Beranda konsumen — app tidak pernah memeriksa role. Mode Mitra juga belum pernah dibuat (hanya alert "segera hadir").
+- **Gating role**: `sign-in.tsx` → `userRole === "artisan"` selalu `router.replace("/mitra")`; pemilih peran "Mitra" untuk akun non-artisan tetap menampilkan pesan belum terdaftar. Alert "mode mitra segera hadir" + import `Linking`/`env` yang tidak terpakai dihapus.
+- **Rute `src/app/mitra/`**: `_layout.tsx` Stack → `(tabs)/` (Beranda, Chat, Akun dengan `MitraTabBar`), plus `pesanan`, `order/[id]`, `order/[id]/harga`, `order/[id]/progres` **di luar** group tab.
+  > **Bug yang diperbaiki (2026-12-06)**: awalnya semua layar mitra ada langsung di dalam folder tab, sehingga `order` diperlakukan sebagai tab ke-4 → tap kartu pesanan mencoba pindah tab, `ICONS["order"]` undefined (`<Image source={undefined}>`) → layar "glitch" dan tidak berpindah. `MitraTabBar` kini punya `FALLBACK_ICON`.
+- **Komponen & data**: `components/MitraTabBar.tsx` (3 menu: Pesanan/Chat/Akun), `features/mitra/api.ts` (`useArtisanDashboard`, `useArtisanOrders`, `useSetFinalPrice`, `useArtisanSetStatus`, `useAcceptOrder`, `artisanErrorText`), `features/mitra/useArtisanProfile.ts`.
+- **Migration `20261123000002_accept_at_estimate.sql`**: RPC `accept_order_at_estimate(order)` — pengrajin menerima pesanan pada `estimated_price`, `due_date` = tanggal pesanan + `lead_time_days` (default 21). Sebelumnya transisi `submitted → accepted` **tidak ada** untuk pengrajin sehingga tombol "Terima Pesanan" di Figma mustahil.
+- **Migration `20261123000000_table_grants.sql`**: GRANT tabel untuk `anon`/`authenticated`/`service_role` + `usage on schema public` (Supabase cloud baru tidak auto-grant → katalog kosong, Edge Function `catalog unavailable`).
+- **Migration `20261123000001_product_model_paths.sql`**: isi `model_glb_path` Meja Rak Sela & Meja Makan Aruna (sebelumnya NULL → tombol AR no-op).
+- **Diuji via REST sebagai `pengrajin@demo.test`**: sapaan "Mebel Darto Jepara", daftar pesanan, `set_final_price` (submitted→quoted, Rp700.000), `accept_order_at_estimate` (submitted→accepted, Rp650.000, tenggat 27 Des), `set_order_status` ke produksi **ditolak** trigger DP. Typecheck lolos.
+- **Catatan (belum dikerjakan)**: pembatalan pesanan oleh pembeli hanya diizinkan saat `submitted`/`quoted` (bukan `accepted`); foto progres dari mitra belum diunggah (butuh UI upload `order-photos`); layar Akun mitra masih kerangka.
+
+### 2026-12-06 · Sesi 17 — Perbaikan temuan UI Mitra
+- **Bug progres ("Gagal menyimpan")**: `progres.tsx` menghitung langkah berikutnya dengan `STEPS[currentIdx + 1]`, padahal `currentIdx` sudah menunjuk tahap saat ini → melompati satu tahap (`accepted` minta `finishing`, `in_production` minta `shipped`). Backend menolak transisi itu sehingga selalu gagal. Diganti `nextStepFor(status)` + `ORDER_OF.accepted = -1` (produksi belum mulai). RPC-nya sendiri sudah benar (diuji: `accepted → in_production` = HTTP 204).
+- **Chat mitra tidak pernah ada**: tab Chat hanya teks placeholder sejak dibuat. Ditambah `features/mitra/chat.ts` (`useMitraChatThreads`, `useOrderMessages` + realtime, `useSendMitraMessage`), `mitra/(tabs)/chat.tsx` (daftar percakapan), `mitra/chat/[id].tsx` (ruang chat dua arah), dan tombol "Chat pembeli" di detail pesanan. Data pesan sudah ada di DB dan lolos RLS `messages_select` — sebelumnya murni belum ada UI-nya.
+- **Profil "kadang bukan siapa yang login"**: `signOut()` hanya memanggil `supabase.auth.signOut()` tanpa membersihkan cache React Query, sehingga `["profile","me"]`, pesanan, dan role milik akun lama ikut tersaji ke akun berikutnya. `signOut()` + `onAuthStateChange` (`useSession`) kini memanggil `queryClient.clear()`.
+- **Diuji**: typecheck lolos; `set_order_status` accepted→in_production 204; 3 pesan di order `452ebd25` terbaca sebagai pengrajin.
 
 ### 2026-12-01 · Sesi 15 — Foto Progres Pelacakan, UI Desainin (Gemini AI), KENALIN, Inspirasi, Favorit & Bantuan (di atas `feat/ar-tuning`)
 - **Foto progres & QC di pelacakan pembeli**: `useOrderPhotoUrls()` (`src/features/orders/api.ts`, signed URL bucket privat `order-photos`) + thumbnail inline per tahap, galeri foto progres, dan modal preview layar penuh di `src/app/order/[id].tsx`.
@@ -233,7 +251,7 @@ mobile/
 ## 5. Langkah berikutnya (prioritas)
 
 1. **Pelunasan** (bayar sisa 50% + ongkir saat produksi selesai, migration SQL baru + layar bayar pelunasan + update dashboard).
-2. **Mode Mitra** (C1 `642:4957` — 7 frame di Figma) di app mobile atau lengkapi dashboard web mitra (kelola katalog, SVLK, ringkasan dana).
+2. **Mode Mitra Fase 2**: unggah foto progres (`order-photos`), Chat mitra dua arah, layar Akun lengkap (portofolio/SVLK/pencairan), lalu samakan `dashboard/` web atau pensiunkan.
 3. **Build APK terbaru** via EAS (`preview`) setelah merge `feat/ar-tuning` & `feat/pembeli-lengkap`.
 4. Google OAuth, halaman buat sandi baru, galeri multi-foto, dan pencocokan ulang visual B3–B5 dengan Figma bila diperlukan.
 

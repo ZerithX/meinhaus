@@ -1,6 +1,5 @@
 // Login (Figma section 642:648): 642:649 Login · 642:673 Memproses · 642:697 Error sandi salah · 642:721 Pilih peran (Mitra).
 import { Image } from "expo-image";
-import * as Linking from "expo-linking";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -9,7 +8,6 @@ import { FormError, signIn, signInSchema, signOut } from "@/features/auth/api";
 import {
   AuthInput, authStyles, OrDivider, OutlineButton, PrimaryButton, RoleOption, SwitchFooter, TextButton,
 } from "@/features/auth/components";
-import { env } from "@/lib/env";
 import { fonts, palette } from "@/theme";
 
 const logo = require("../../../assets/brand/mark-meinhaus.png");
@@ -44,6 +42,8 @@ export default function SignInScreen() {
     setLoading(true);
     try {
       const userRole = await signIn(parsed.data);
+      // Akun pengrajin selalu masuk Mode Mitra, dari form mana pun.
+      if (userRole === "artisan") return router.replace("/mitra");
       if (isMitra) return await handleMitra(userRole);
       if (router.canGoBack()) router.back();
       else router.replace("/");
@@ -56,18 +56,9 @@ export default function SignInScreen() {
   }
 
   async function handleMitra(userRole: string | null) {
-    if (userRole !== "artisan") {
-      await signOut();
-      return setErrors({ email: "Akun ini belum terdaftar sebagai Mitra Pengrajin." });
-    }
-    // Mode Mitra di app belum dibuat (Figma C1) → arahkan ke Dashboard Mitra (web).
+    // Sampai di sini userRole bukan "artisan" (yang sudah diarahkan ke Mode Mitra).
     await signOut();
-    const dashboardUrl = new URL(env.viewerUrl).origin;
-    Alert.alert(
-      "Halo, Mitra!",
-      "Mode Mitra di aplikasi segera hadir. Untuk sekarang, kelola pesanan lewat Dashboard Mitra di browser.",
-      [{ text: "Nanti" }, { text: "Buka dashboard", onPress: () => Linking.openURL(dashboardUrl) }],
-    );
+    return setErrors({ email: "Akun ini belum terdaftar sebagai Mitra Pengrajin." });
   }
 
   return (
